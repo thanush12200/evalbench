@@ -25,7 +25,7 @@ describe("parseSuiteCsv", () => {
     const s = parseSuiteCsv('input,expected,check\n"What is 2, plus 2?",4,\nCapital of Karnataka?,Bengaluru,contains\n');
     expect(s.cases).toHaveLength(2);
     expect(s.cases[0]).toMatchObject({ input: "What is 2, plus 2?", check: { type: "exact", value: "4" } });
-    expect(s.cases[1].check).toEqual({ type: "contains", value: "Bengaluru" });
+    expect(s.cases[1]).toHaveProperty("check", { type: "contains", value: "Bengaluru" });
   });
   it("says which row or column is wrong", () => {
     expect(() => parseSuiteCsv("question,answer\na,b")).toThrow(/"input" and "expected" columns/);

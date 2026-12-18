@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Cell, RunResult } from "@/runner";
+import { describeCall, describeExpectation } from "@/suites/describe";
 import type { Suite } from "@/suites/types";
 import { cn } from "@/lib/utils";
 import { ms, usd } from "./format";
@@ -99,7 +100,12 @@ export function Arena({ suite, models, result }: { suite: Suite; models: ModelVi
                     >
                       <span className={cn(!expanded && "line-clamp-2")}>{c.input}</span>
                     </button>
-                    {expanded && <div className="mt-2 font-mono text-xs text-muted-foreground">Check: {JSON.stringify(c.check)}</div>}
+                    {expanded && (
+                      <div className="mt-2 grid gap-1 text-xs text-muted-foreground">
+                        <span className="font-mono">Expected: {describeExpectation(c)}</span>
+                        {c.note && <span>{c.note}</span>}
+                      </div>
+                    )}
                   </th>
                   {models.map((m) => {
                     const cell = result[m.id]?.[c.id];
@@ -112,6 +118,18 @@ export function Arena({ suite, models, result }: { suite: Suite; models: ModelVi
                           </span>
                           {LABEL[kind]}
                         </div>
+                        {cell && cell.toolCalls.length > 0 && (
+                          <ol className={cn("mt-1 grid gap-0.5 font-mono text-xs", !expanded && "line-clamp-3")} aria-label="Tool calls">
+                            {cell.toolCalls.map((tc, i) => (
+                              <li key={`${tc.id}-${i}`} className="break-words">
+                                <span aria-hidden className="text-muted-foreground">
+                                  →{" "}
+                                </span>
+                                {describeCall({ name: tc.name, args: (tc.args ?? {}) as Record<string, unknown> })}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                         <div className={cn("mt-1 whitespace-pre-wrap break-words font-mono text-xs", !expanded && "line-clamp-3")}>
                           {cell?.status === "error" ? cell.error : cell?.output}
                         </div>
@@ -122,7 +140,7 @@ export function Arena({ suite, models, result }: { suite: Suite; models: ModelVi
                               First word {ms(cell.firstTokenMs)}, full answer {ms(cell.totalMs)}
                               {cell.usage ? `, ${cell.usage.inputTokens} in and ${cell.usage.outputTokens} out tokens` : ""}
                               {cell.cost !== undefined ? `, ${usd(cell.cost)}` : ""}
-                              {cell.attempts && cell.attempts > 1 ? `, ${cell.attempts} tries` : ""}
+                              {cell.steps && cell.steps > 1 ? `, ${cell.steps} turns` : ""}
                             </span>
                           </div>
                         )}

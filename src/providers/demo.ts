@@ -1,8 +1,9 @@
 import type { ChatRequest, ModelInfo, Provider, StreamEvent } from "@/core/types";
 import { BUILTIN_SUITES } from "@/suites/builtin";
+import type { Case, ExpectedCall } from "@/suites/types";
 
 // Scripted stand-ins so the page can be tried with no key. They are not models:
-// each looks the question up and answers correctly a fixed share of the time.
+// each looks the case up and does the right thing a fixed share of the time.
 const SKILL: Record<string, number> = { "demo-careful": 93, "demo-hasty": 67, "demo-guesser": 40 };
 
 const MODELS: ModelInfo[] = [
@@ -11,12 +12,25 @@ const MODELS: ModelInfo[] = [
   { id: "demo-guesser", label: "Demo: guesser (scripted)", price: { input: 0.1, output: 0.4 } },
 ];
 
-const answers = new Map<string, string>();
-for (const suite of BUILTIN_SUITES) for (const c of suite.cases) if (c.sample) answers.set(c.input, c.sample);
+interface Script {
+  calls: ExpectedCall[];
+  /** One call per turn for agent cases, all at once otherwise. */
+  stepwise: boolean;
+  final: string;
+}
+
+const scripts = new Map<string, Script>();
+
+function scriptFor(c: Case): Script {
+  if (c.kind === "text") return { calls: [], stepwise: false, final: c.sample };
+  return { calls: c.expect.calls, stepwise: c.kind === "agent", final: c.sample };
+}
+
+for (const suite of BUILTIN_SUITES) for (const c of suite.cases) scripts.set(c.input, scriptFor(c));
 
 /** Let a pasted test set work with the demo models too. */
-export function teachDemo(pairs: Array<{ input: string; sample: string }>): void {
-  for (const p of pairs) if (p.sample) answers.set(p.input, p.sample);
+export function teachDemo(cases: Case[]): void {
+  for (const c of cases) scripts.set(c.input, scriptFor(c));
 }
 
 function hash(s: string): number {
@@ -58,18 +72,39 @@ export const demo: Provider = {
   },
 
   async *chat(req: ChatRequest, _key, signal): AsyncIterable<StreamEvent> {
-    const question = [...req.messages].reverse().find((m) => m.role === "user")?.content ?? "";
-    const known = answers.get(question);
+    const question = req.messages.find((m) => m.role === "user")?.content ?? "";
+    const script = scripts.get(question);
     const roll = hash(`${req.model}|${question}`) % 100;
-    const right = known !== undefined && roll < (SKILL[req.model] ?? 50);
-    const reply = right ? (known as string) : "I am not sure.";
-    // Slower models think longer before the first word, so the speed columns have something to show.
+    const right = script !== undefined && (script.final !== "" || script.calls.length > 0) && roll < (SKILL[req.model] ?? 50);
+    const turnsSoFar = req.messages.filter((m) => m.role === "assistant").length;
+    const inputTokens = Math.ceil(req.messages.reduce((n, m) => n + m.content.length, 0) / 4);
+
+    // Slower models wait longer before the first word, so the speed columns have something to show.
     await sleep(delayMs * (req.model === "demo-careful" ? 14 : req.model === "demo-hasty" ? 6 : 3), signal);
+
+    const callsNow = !right || !script ? [] : script.stepwise ? script.calls.slice(turnsSoFar, turnsSoFar + 1) : turnsSoFar === 0 ? script.calls : [];
+    if (callsNow.length > 0) {
+      for (const [i, c] of callsNow.entries()) {
+        yield { type: "tool_call", call: { id: `demo_${turnsSoFar}_${i}`, name: c.name, args: c.args ?? {} } };
+      }
+      yield { type: "usage", usage: { inputTokens, outputTokens: 12 * callsNow.length } };
+      yield { type: "done", stop: "tool_use" };
+      return;
+    }
+
+    // A wrong turn is either a shrug or, for a tool case, a call to the right tool with nothing filled in.
+    if (!right && script && script.calls.length > 0 && turnsSoFar === 0 && roll % 2 === 0) {
+      yield { type: "tool_call", call: { id: "demo_0_0", name: script.calls[0].name, args: {} } };
+      yield { type: "usage", usage: { inputTokens, outputTokens: 8 } };
+      yield { type: "done", stop: "tool_use" };
+      return;
+    }
+
+    const reply = right ? script!.final : "I am not sure.";
     for (const word of reply.split(/(?<=\s)/)) {
-      yield { type: "text", text: word };
+      if (word) yield { type: "text", text: word };
       await sleep(delayMs, signal);
     }
-    const inputTokens = Math.ceil(req.messages.reduce((n, m) => n + m.content.length, 0) / 4);
     yield { type: "usage", usage: { inputTokens, outputTokens: Math.max(1, Math.ceil(reply.length / 4)) } };
     yield { type: "done", stop: "end" };
   },

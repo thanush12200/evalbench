@@ -8,7 +8,8 @@ import { teachDemo } from "@/providers/demo";
 import type { Target } from "@/runner";
 import { BUILTIN_SUITES } from "@/suites/builtin";
 import { parseSuiteCsv, parseSuiteJson, SuiteError } from "@/suites/parse";
-import type { Check, Suite } from "@/suites/types";
+import { describeExpectation } from "@/suites/describe";
+import type { Suite } from "@/suites/types";
 
 export const field = "h-9 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
@@ -22,21 +23,6 @@ const EXAMPLE = `{
 }`;
 
 const keyName = (providerId: string) => `evals.key.${providerId}`;
-
-function expected(check: Check): string {
-  switch (check.type) {
-    case "exact":
-      return check.value;
-    case "contains":
-      return `contains "${check.value}"`;
-    case "any_of":
-      return check.values.join(" or ");
-    case "regex":
-      return `matches /${check.pattern}/`;
-    case "json":
-      return JSON.stringify(check.value);
-  }
-}
 
 function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
   return (
@@ -138,7 +124,7 @@ export function Setup({ suite, onSuite, targets, onTargets, shared, disabled }: 
   const usePasted = () => {
     try {
       const parsed = text.trimStart().startsWith("{") ? parseSuiteJson(text) : parseSuiteCsv(text);
-      teachDemo(parsed.cases.map((c) => ({ input: c.input, sample: c.sample })));
+      teachDemo(parsed.cases);
       setSuiteError(null);
       onSuite(parsed);
       setPasting(false);
@@ -194,7 +180,7 @@ export function Setup({ suite, onSuite, targets, onTargets, shared, disabled }: 
                 <span>
                   {i + 1}. {c.input}
                 </span>
-                <span className="font-mono text-xs text-muted-foreground">Expected: {expected(c.check)}</span>
+                <span className="font-mono text-xs text-muted-foreground">Expected: {describeExpectation(c)}</span>
               </li>
             ))}
           </ol>
@@ -213,7 +199,7 @@ export function Setup({ suite, onSuite, targets, onTargets, shared, disabled }: 
             />
             <p className="text-xs text-muted-foreground">
               JSON like the example, or a spreadsheet saved as CSV with <code>input</code> and <code>expected</code> columns.
-              Checks: exact, contains, any_of, regex, json. Your test set stays in this browser.
+              Checks: exact, contains, any_of, regex, json. Tool and agent cases are JSON only. Your test set stays in this browser.
             </p>
             {suiteError && (
               <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">
