@@ -2,11 +2,10 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Bundled with the app, so a build never depends on downloading fonts.
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import "./globals.css";
-
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans", weight: ["400", "500", "600", "700"] });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500", "600"] });
 
 const description = "Run one test set across several language models and see which is better, at what cost, and whether the gap is real.";
 
@@ -47,7 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta httpEquiv="Content-Security-Policy" content={CSP} />
         <meta name="referrer" content="no-referrer" />
       </head>
-      <body className={cn("min-h-screen bg-background font-sans antialiased", geist.variable, geistMono.variable)}>
+      <body className={cn("min-h-screen bg-background font-sans antialiased", GeistSans.variable, GeistMono.variable)}>
         <ThemeProvider attribute="class" defaultTheme="light">
           <TooltipProvider delayDuration={0}>
             <div className="mx-auto max-w-6xl px-5 py-10 sm:py-14">{children}</div>
