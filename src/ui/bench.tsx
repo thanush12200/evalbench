@@ -114,7 +114,7 @@ export function Bench() {
     <main className="grid gap-8">
       <header className="flex items-start justify-between gap-6">
         <div className="grid gap-2">
-          <h1 className="text-3xl font-semibold tracking-tighter sm:text-4xl">Evalbench</h1>
+          <h1 className="text-3xl font-semibold tracking-tighter sm:text-4xl">Evals Side by Side</h1>
           <p className="max-w-2xl text-muted-foreground md:text-lg">
             Ask several AI models the same questions and see which one answers best, what it costs, and whether the
             difference is real or just luck.
@@ -221,11 +221,11 @@ export function Bench() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={async () => download("evalbench-run.json", JSON.stringify(await toRecord(shown.suite, shown.models, result, summary), null, 2), "application/json")}
+                    onClick={async () => download("evals-run.json", JSON.stringify(await toRecord(shown.suite, shown.models, result, summary), null, 2), "application/json")}
                   >
                     Download JSON
                   </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => download("evalbench-run.csv", toCsv(shown.suite, shown.models, result), "text/csv")}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => download("evals-run.csv", toCsv(shown.suite, shown.models, result), "text/csv")}>
                     Download CSV
                   </Button>
                 </span>
@@ -261,7 +261,7 @@ export function Bench() {
           Thanush T
         </a>
         . Source on{" "}
-        <a className="underline underline-offset-4 hover:text-foreground" href="https://github.com/thanush12200/evalbench">
+        <a className="underline underline-offset-4 hover:text-foreground" href="https://github.com/thanush12200/evals-side-by-side">
           GitHub
         </a>
         .

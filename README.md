@@ -1,4 +1,4 @@
-# Evalbench
+# Evals Side by Side
 
 Run one test set across several language models and see which is better, what it costs,
 and whether the gap is real.

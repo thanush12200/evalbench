@@ -21,7 +21,7 @@ const EXAMPLE = `{
   ]
 }`;
 
-const keyName = (providerId: string) => `evalbench.key.${providerId}`;
+const keyName = (providerId: string) => `evals.key.${providerId}`;
 
 function expected(check: Check): string {
   switch (check.type) {
