@@ -40,7 +40,8 @@ export interface ToolCase {
   kind: "tool";
   id: string;
   input: string;
-  expect: CallExpectation;
+  /** `final` checks the text of the answer as well. Use it when no tool should be called, so an empty or useless reply does not pass. */
+  expect: CallExpectation & { final?: Check };
   sample: string;
   note?: string;
 }

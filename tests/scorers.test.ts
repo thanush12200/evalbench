@@ -72,13 +72,13 @@ describe("built-in test sets", () => {
     it(`${suite.name}: every case's sample answer passes its own check`, () => {
       for (const c of suite.cases) {
         if (c.kind === "text") expect(scoreText(c.sample, c.check).pass, `${suite.id}/${c.id}`).toBe(true);
-        if (c.kind === "agent" && c.expect.final) expect(scoreText(c.sample, c.expect.final).pass, `${suite.id}/${c.id}`).toBe(true);
+        if (c.kind !== "text" && c.expect.final) expect(scoreText(c.sample, c.expect.final).pass, `${suite.id}/${c.id}`).toBe(true);
       }
     });
     it(`${suite.name}: an unrelated answer fails every case`, () => {
       for (const c of suite.cases) {
         if (c.kind === "text") expect(scoreText("I am not sure.", c.check).pass, `${suite.id}/${c.id}`).toBe(false);
-        if (c.kind === "agent" && c.expect.final) expect(scoreText("I am not sure.", c.expect.final).pass, `${suite.id}/${c.id}`).toBe(false);
+        if (c.kind !== "text" && c.expect.final) expect(scoreText("I am not sure.", c.expect.final).pass, `${suite.id}/${c.id}`).toBe(false);
       }
     });
     it(`${suite.name}: case ids are unique`, () => {
