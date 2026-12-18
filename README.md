@@ -15,6 +15,7 @@ and whether the gap is real.
     npm install
     npm run dev      # http://localhost:3000
     npm test         # unit tests
+    npm run build && npm run e2e   # browser tests against the built site, desktop and phone size
     npm run build    # static site in out/
 
 ## Test-set format
