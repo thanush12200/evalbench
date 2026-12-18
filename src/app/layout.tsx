@@ -34,9 +34,9 @@ const CSP = [
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://evals.thanush.app"),
-  title: "Evalbench",
+  title: "Evals Side by Side",
   description,
-  openGraph: { title: "Evalbench", description, url: "https://evals.thanush.app", type: "website" },
+  openGraph: { title: "Evals Side by Side", description, url: "https://evals.thanush.app", type: "website" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

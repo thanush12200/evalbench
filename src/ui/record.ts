@@ -14,7 +14,7 @@ export interface ModelView {
 
 /** A finished run as plain data. This is what is downloaded, kept in history and shown in the gallery. */
 export interface RunRecord {
-  format: "evalbench-run/2";
+  format: "evals-run/2";
   savedAt: string;
   appVersion: string;
   /** SHA-256 of the test set, so two runs can be shown to have used the same cases. */
@@ -39,7 +39,7 @@ export async function fingerprint(suite: Suite): Promise<string> {
 
 export async function toRecord(suite: Suite, models: ModelView[], result: RunResult, summary: TargetSummary[]): Promise<RunRecord> {
   return {
-    format: "evalbench-run/2",
+    format: "evals-run/2",
     savedAt: new Date().toISOString(),
     appVersion: APP_VERSION,
     suiteFingerprint: await fingerprint(suite),
@@ -56,14 +56,14 @@ export function resultOf(record: RunRecord): RunResult {
   return out;
 }
 
-const HISTORY_KEY = "evalbench.history";
+const HISTORY_KEY = "evals.history";
 const HISTORY_MAX = 10;
 
 export function loadHistory(): RunRecord[] {
   try {
     const raw = window.localStorage.getItem(HISTORY_KEY);
     const list = raw ? (JSON.parse(raw) as RunRecord[]) : [];
-    return Array.isArray(list) ? list.filter((r) => r?.format === "evalbench-run/2") : [];
+    return Array.isArray(list) ? list.filter((r) => r?.format === "evals-run/2") : [];
   } catch {
     return [];
   }
