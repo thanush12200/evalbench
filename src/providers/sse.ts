@@ -27,6 +27,8 @@ export class ProviderError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** How long the provider asked us to wait before trying again. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ProviderError";
@@ -49,5 +51,10 @@ export async function httpError(res: Response, who: string): Promise<ProviderErr
         : res.status === 404
           ? "Model or address not found."
           : "";
-  return new ProviderError(`${who} answered ${res.status}. ${hint} ${body}`.trim(), res.status);
+  const wait = Number(res.headers.get("retry-after"));
+  return new ProviderError(
+    `${who} answered ${res.status}. ${hint} ${body}`.trim(),
+    res.status,
+    Number.isFinite(wait) && wait > 0 ? wait * 1000 : undefined,
+  );
 }

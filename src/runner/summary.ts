@@ -12,6 +12,8 @@ export interface TargetSummary {
   low: number;
   high: number;
   errors: number;
+  /** Scored cases whose answer stopped at the token limit. */
+  cutOff: number;
   pending: number;
   medianFirstTokenMs: number | undefined;
   medianTotalMs: number | undefined;
@@ -40,6 +42,7 @@ export function summarise(result: RunResult, suite: Suite, targets: Target[]): T
       low,
       high,
       errors: cells.filter((c) => c.status === "error").length,
+      cutOff: done.filter((c) => c.cutOff).length,
       pending: cells.filter((c) => c.status === "waiting" || c.status === "running").length,
       medianFirstTokenMs: median(done.map((c) => c.firstTokenMs).filter((x): x is number => x !== undefined)),
       medianTotalMs: median(done.map((c) => c.totalMs).filter((x): x is number => x !== undefined)),

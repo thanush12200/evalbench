@@ -1,5 +1,9 @@
 import type { ChatRequest, ModelInfo, Msg, Provider, StopReason, StreamEvent, ToolCall } from "@/core/types";
-import { httpError, sseData } from "./sse";
+import { DEFAULT_SETTINGS } from "@/core/types";
+import { httpError, ProviderError, sseData } from "./sse";
+
+// Ids that name something other than a chat model.
+const NOT_CHAT = /embed|whisper|tts|dall-e|image|moderation|audio|transcri|rerank|guard|speech|realtime/i;
 
 interface Options {
   id: string;
@@ -65,7 +69,7 @@ export function openAICompat(opts: Options): Provider {
       const out: ModelInfo[] = [];
       for (const m of json.data ?? []) {
         const id = String(m.id ?? "").replace(/^models\//, "");
-        if (!id) continue;
+        if (!id || NOT_CHAT.test(id)) continue;
         const pricing = m.pricing as { prompt?: string; completion?: string } | undefined;
         const input = pricing?.prompt !== undefined ? Number(pricing.prompt) * 1_000_000 : NaN;
         const output = pricing?.completion !== undefined ? Number(pricing.completion) * 1_000_000 : NaN;
@@ -84,8 +88,10 @@ export function openAICompat(opts: Options): Provider {
         messages: toWire(req.messages),
         stream: true,
         stream_options: { include_usage: true },
-        [opts.maxTokensField ?? "max_tokens"]: req.maxTokens ?? 4096,
+        [opts.maxTokensField ?? "max_tokens"]: req.maxTokens ?? DEFAULT_SETTINGS.maxTokens,
       };
+      if (req.temperature !== undefined) body.temperature = req.temperature;
+      if (req.effort !== undefined) body.reasoning_effort = req.effort;
       if (req.tools?.length) {
         body.tools = req.tools.map((t) => ({
           type: "function",
@@ -115,11 +121,19 @@ export function openAICompat(opts: Options): Provider {
             finish_reason?: string | null;
           }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+          error?: { message?: string; code?: number | string } | string;
         };
         try {
           chunk = JSON.parse(data);
         } catch {
           continue;
+        }
+        // Some services report a failure inside the stream with a 200 status. It must not read as an empty answer.
+        if (chunk.error) {
+          const e = chunk.error;
+          const message = typeof e === "string" ? e : (e.message ?? "unknown error");
+          const code = typeof e === "string" ? undefined : Number(e.code);
+          throw new ProviderError(`${opts.label} failed mid-answer: ${message}`, Number.isFinite(code) ? code : 502);
         }
         const choice = chunk.choices?.[0];
         if (choice?.delta?.content) yield { type: "text", text: choice.delta.content };

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ChatRequest, ModelInfo, Msg, Price, Provider, StopReason, StreamEvent } from "@/core/types";
+import { DEFAULT_SETTINGS, type ChatRequest, type ModelInfo, type Msg, type Price, type Provider, type StopReason, type StreamEvent } from "@/core/types";
 import { ProviderError } from "./sse";
 
 // First-party list prices in dollars per million tokens. Models not listed show no cost.
@@ -25,7 +25,7 @@ function client(key: string | undefined): Anthropic {
   return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
 }
 
-function split(messages: Msg[]): { system: string | undefined; rest: Anthropic.MessageParam[] } {
+export function split(messages: Msg[]): { system: string | undefined; rest: Anthropic.MessageParam[] } {
   const system = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -101,7 +101,9 @@ export const anthropic: Provider = {
       const stream = client(key).messages.stream(
         {
           model: req.model,
-          max_tokens: req.maxTokens ?? 16000,
+          max_tokens: req.maxTokens ?? DEFAULT_SETTINGS.maxTokens,
+          // Temperature is not sent: current Claude models reject it. Effort is the control they take.
+          ...(req.effort ? { output_config: { effort: req.effort } } : {}),
           ...(system ? { system } : {}),
           messages: rest,
           ...(req.tools?.length
