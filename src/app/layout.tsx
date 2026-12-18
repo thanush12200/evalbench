@@ -1,0 +1,32 @@
+import { ThemeProvider } from "@/components/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import "./globals.css";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans", weight: ["400", "500", "600", "700"] });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500", "600"] });
+
+const description = "Run one test set across several language models and see which is better, at what cost, and whether the gap is real.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL("https://evals.thanush.app"),
+  title: "Evalbench",
+  description,
+  openGraph: { title: "Evalbench", description, url: "https://evals.thanush.app", type: "website" },
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body className={cn("min-h-screen bg-background font-sans antialiased", geist.variable, geistMono.variable)}>
+        <ThemeProvider attribute="class" defaultTheme="light">
+          <TooltipProvider delayDuration={0}>
+            <div className="mx-auto max-w-6xl px-5 py-10 sm:py-14">{children}</div>
+          </TooltipProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}
