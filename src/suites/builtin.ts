@@ -30,7 +30,7 @@ export const basics: Suite = {
       kind: "text",
       id: "extract-list",
       input: 'Return a JSON array of the fruits in this sentence, in the order they appear: "She bought mangoes, then bananas, then guavas."',
-      check: { type: "json", value: ["mangoes", "bananas", "guavas"] as unknown as Record<string, unknown> },
+      check: { type: "json", value: ["mangoes", "bananas", "guavas"] },
       sample: '["mangoes", "bananas", "guavas"]',
     },
     { kind: "text", id: "odd-one", input: "Which of these is not a prime number: 11, 13, 15, 17?", check: { type: "exact", value: "15" }, sample: "15" },

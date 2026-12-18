@@ -37,11 +37,26 @@ export type StreamEvent =
   | { type: "usage"; usage: Usage }
   | { type: "done"; stop: StopReason };
 
+export type Effort = "low" | "medium" | "high";
+
+/** How a model is run. Recorded with every result so a run can be repeated. */
+export interface Settings {
+  /** The same limit for every model in a run, so none is cut off sooner than another. */
+  maxTokens: number;
+  temperature?: number;
+  /** Reasoning effort, for models that take one. Left out means the model's own default. */
+  effort?: Effort;
+}
+
+export const DEFAULT_SETTINGS: Settings = { maxTokens: 8192 };
+
 export interface ChatRequest {
   model: string;
   messages: Msg[];
   tools?: ToolDef[];
   maxTokens?: number;
+  temperature?: number;
+  effort?: Effort;
 }
 
 /** Price in US dollars per one million tokens. */

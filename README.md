@@ -45,9 +45,31 @@ columns also works.
 
 ## Status
 
-Working: text cases, the side-by-side grid, scores with intervals, cost and speed, export.
-Planned: tool-call and agent evals, a judge model with an audit of its agreement, models
-that run in the browser, and Kannada, Hindi and code-mixed test sets.
+Working: text cases, the side-by-side grid, scores with intervals and a correction for
+comparing many models, cost and speed, retries on rate limits, a check before spending,
+run history in the browser, retry of failed cases, export.
+
+Planned: recorded real runs on the front page, tool-call and agent evals, a judge model
+with a human-anchored audit, Kannada, Hindi and code-mixed test sets, models that run in
+the browser.
+
+### Providers
+
+| Provider | Called from a browser with a real key |
+|---|---|
+| Anthropic | not yet verified |
+| OpenAI | not yet verified |
+| OpenRouter | not yet verified |
+| Groq | not yet verified |
+| Google Gemini | not yet verified |
+
+The provider code is covered by tests against simulated responses. A row changes to
+"works" or "blocked" once it has been tried with a real key.
+
+### What the score does and does not cover
+
+Each case is run once. The interval reflects how many cases there are, not how much a
+model's answers vary from one run to the next.
 
 The interface components under `src/components` come from the Magic UI portfolio template
 (MIT). See `LICENSE`.

@@ -58,3 +58,18 @@ export function median(xs: number[]): number | undefined {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
+
+/**
+ * Holm's step-down correction for several comparisons made at once.
+ * Returns adjusted p-values in the order they were given.
+ */
+export function holm(ps: number[]): number[] {
+  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
+  const out = new Array<number>(ps.length);
+  let running = 0;
+  order.forEach(({ p, i }, rank) => {
+    running = Math.max(running, Math.min(1, p * (ps.length - rank)));
+    out[i] = running;
+  });
+  return out;
+}

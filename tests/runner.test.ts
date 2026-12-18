@@ -156,3 +156,30 @@ describe("demo models", () => {
     expect(first[0].scored).toBe(basics.cases.length);
   });
 });
+
+describe("retrying failed cases", () => {
+  it("re-runs only the cases that failed and keeps the rest untouched", async () => {
+    const calls: string[] = [];
+    let healthy = false;
+    const p: Provider = {
+      ...scripted({}),
+      async *chat(req): AsyncIterable<StreamEvent> {
+        const q = req.messages[req.messages.length - 1].content;
+        calls.push(q);
+        if (q === "Say no" && !healthy) throw new Error("boom");
+        yield { type: "text", text: q.replace("Say ", "") };
+        yield { type: "done", stop: "end" };
+      },
+    };
+    const t = target(p);
+    const first = await runSuite({ suite: tiny, targets: [t] });
+    expect(first.t.two.status).toBe("error");
+    healthy = true;
+    calls.length = 0;
+    const second = await runSuite({ suite: tiny, targets: [t], previous: first, only: (tid, cid) => first[tid][cid].status === "error" });
+    expect(calls).toEqual(["Say no"]);
+    expect(second.t.two.score?.pass).toBe(true);
+    expect(second.t.one).toBe(first.t.one);
+    expect(summarise(second, tiny, [t])[0]).toMatchObject({ scored: 3, passes: 3, errors: 0 });
+  });
+});
