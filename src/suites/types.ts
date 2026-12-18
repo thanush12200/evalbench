@@ -20,7 +20,53 @@ export interface TextCase {
   note?: string;
 }
 
-export type Case = TextCase;
+/** A tool call a case expects. Arguments are partial: only the fields given are checked. */
+export interface ExpectedCall {
+  name: string;
+  args?: Record<string, unknown>;
+}
+
+export interface CallExpectation {
+  /** An empty list means the right behaviour is to call no tool. */
+  calls: ExpectedCall[];
+  /** "any" (the default) accepts the calls in any order. "strict" needs them in the order given. */
+  order?: "any" | "strict";
+  /** Allow calls beyond the expected ones. Off by default. */
+  allowExtra?: boolean;
+}
+
+/** One turn: does the model pick the right tool with the right arguments? */
+export interface ToolCase {
+  kind: "tool";
+  id: string;
+  input: string;
+  expect: CallExpectation;
+  sample: string;
+  note?: string;
+}
+
+/** A canned result for a tool. The first mock whose name and arguments match a call answers it. */
+export interface ToolMock {
+  name: string;
+  args?: Record<string, unknown>;
+  result: string;
+}
+
+/** Several turns: the model calls tools, gets mocked results back, and must finish with an answer. */
+export interface AgentCase {
+  kind: "agent";
+  id: string;
+  input: string;
+  mocks: ToolMock[];
+  expect: CallExpectation & { final?: Check };
+  /** The most turns the model gets. Defaults to 8. */
+  maxSteps?: number;
+  /** A final answer that passes. Used by the scripted demo models. */
+  sample: string;
+  note?: string;
+}
+
+export type Case = TextCase | ToolCase | AgentCase;
 
 export interface Suite {
   id: string;

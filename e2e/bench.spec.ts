@@ -34,7 +34,7 @@ test("opening a case shows why each answer passed or failed", async ({ page }) =
   await row.getByRole("button", { name: "What is 17 + 26?" }).click();
   await expect(row).toContainText("Matches the expected answer");
   await expect(row).toContainText('Expected "43"');
-  await expect(row).toContainText("Check:");
+  await expect(row).toContainText("Expected: 43");
 });
 
 test("the disagreement filter hides cases the models agree on", async ({ page }) => {
@@ -127,4 +127,23 @@ test("a run with a key asks before spending, and the key goes only to the provid
   // The saved run must not hold the key either.
   const stored = await page.evaluate(() => JSON.stringify(window.localStorage));
   expect(stored).not.toContain(TEST_KEY);
+});
+
+test("the tool-use set shows each model's calls and why a path passed or failed", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Test set").selectOption("tool-use");
+  await page.getByRole("button", { name: "See the cases" }).click();
+  await expect(page.getByText('Expected: get_weather(city: "Hospet")')).toBeVisible();
+  await page.getByRole("button", { name: /^Run 12 cases on 3 models$/ }).click();
+  await expect(page.getByRole("button", { name: "Download JSON" })).toBeVisible({ timeout: 40_000 });
+
+  const careful = page.getByTestId("row-demo/demo-careful");
+  await expect(careful).toContainText("/12");
+
+  // A several-step case lists the calls in order and names the turns it took.
+  const row = page.getByTestId("case-find-then-message");
+  await row.getByRole("button", { name: /Text Anjali/ }).click();
+  await expect(row).toContainText("then an answer that matches");
+  await expect(row.getByRole("list", { name: "Tool calls" }).first()).toContainText("search_contacts");
+  await expect(row).toContainText("turns");
 });

@@ -1,7 +1,8 @@
 import { costOf, DEFAULT_SETTINGS, type Msg, type Price, type Provider, type Settings, type ToolCall, type Usage } from "@/core/types";
 import { ProviderError } from "@/providers/sse";
-import { scoreText, type Score } from "@/scorers";
-import type { Case, Suite } from "@/suites/types";
+import { matchesPartial, scoreText, type Score } from "@/scorers";
+import { scoreCalls } from "@/scorers/tools";
+import type { AgentCase, Case, Suite } from "@/suites/types";
 
 /** One model being tested. */
 export interface Target {
@@ -36,6 +37,8 @@ export interface Cell {
   cutOff?: boolean;
   /** How many times the call was made, counting retries. */
   attempts?: number;
+  /** How many turns the model took. More than one only for agent cases. */
+  steps?: number;
 }
 
 export interface RunOptions {
@@ -87,6 +90,39 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException ? err.name === "AbortError" : err instanceof Error && err.name === "AbortError";
 }
 
+const DEFAULT_MAX_STEPS = 8;
+
+/** The canned result for a tool call, or a message telling the model there is none. */
+function mockResult(c: AgentCase, name: string, args: unknown): string {
+  const hit = c.mocks.find((m) => m.name === name && matchesPartial(args, m.args ?? {}));
+  return hit ? hit.result : JSON.stringify({ error: "No result is available for this tool with these arguments." });
+}
+
+function scoreCase(suite: Suite, c: Case, cell: Cell, stop: string, ranOutOfSteps: boolean): Score {
+  if (stop === "refusal") return { pass: false, detail: "The model declined to answer" };
+  const tools = suite.tools ?? [];
+  let score: Score;
+  if (c.kind === "text") {
+    score = scoreText(cell.output, c.check);
+  } else if (c.kind === "tool") {
+    score = scoreCalls(cell.toolCalls, c.expect, tools);
+  } else if (ranOutOfSteps) {
+    return { pass: false, detail: `Did not finish within ${c.maxSteps ?? DEFAULT_MAX_STEPS} turns` };
+  } else {
+    const path = scoreCalls(cell.toolCalls, c.expect, tools);
+    if (!path.pass || !c.expect.final) {
+      score = path;
+    } else {
+      const final = scoreText(cell.output, c.expect.final);
+      score = final.pass
+        ? { pass: true, detail: `${path.detail} and gave a passing final answer` }
+        : { pass: false, detail: `The calls were right, but the final answer was not: ${final.detail}` };
+    }
+  }
+  // A cut-off answer is kept as a fail, but with its real cause, so it is not mistaken for a wrong answer.
+  return !score.pass && cell.cutOff ? { pass: false, detail: "Cut off at the token limit before a passing answer" } : score;
+}
+
 async function runCase(suite: Suite, c: Case, target: Target, opts: RunOptions, cell: Cell): Promise<void> {
   const now = opts.now ?? (() => performance.now());
   const sleep = opts.sleep ?? defaultSleep;
@@ -95,63 +131,88 @@ async function runCase(suite: Suite, c: Case, target: Target, opts: RunOptions, 
   const messages: Msg[] = [];
   if (suite.system) messages.push({ role: "system", content: suite.system });
   messages.push({ role: "user", content: c.input });
+  const maxSteps = c.kind === "agent" ? (c.maxSteps ?? DEFAULT_MAX_STEPS) : 1;
 
   cell.status = "running";
   opts.onCell?.({ ...cell });
-  let started = now();
+  const began = now();
+  let stop = "end";
+  let ranOutOfSteps = false;
+  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  let sawUsage = false;
+
   try {
-    for (let attempt = 1; ; attempt++) {
-      cell.attempts = attempt;
-      started = now();
-      let stop: string = "end";
-      try {
-        const request = {
-          model: target.model,
-          messages,
-          tools: suite.tools,
-          maxTokens: settings.maxTokens,
-          temperature: settings.temperature,
-          effort: settings.effort,
-        };
-        for await (const ev of target.provider.chat(request, target.key, signal)) {
-          if (ev.type === "text") {
-            if (cell.firstTokenMs === undefined) cell.firstTokenMs = now() - started;
-            cell.output += ev.text;
-            opts.onCell?.({ ...cell });
-          } else if (ev.type === "tool_call") {
-            if (cell.firstTokenMs === undefined) cell.firstTokenMs = now() - started;
-            cell.toolCalls.push(ev.call);
-          } else if (ev.type === "usage") {
-            cell.usage = ev.usage;
-          } else if (ev.type === "done") {
-            stop = ev.stop;
+    for (let step = 1; step <= maxSteps; step++) {
+      cell.steps = step;
+      // Each turn starts with empty text. The final turn's text is the answer.
+      const before = cell.output;
+      cell.output = "";
+      const turnCalls: typeof cell.toolCalls = [];
+
+      for (let attempt = 1; ; attempt++) {
+        cell.attempts = (cell.attempts ?? 0) + 1;
+        const started = now();
+        try {
+          const request = {
+            model: target.model,
+            messages,
+            tools: suite.tools,
+            maxTokens: settings.maxTokens,
+            temperature: settings.temperature,
+            effort: settings.effort,
+          };
+          for await (const ev of target.provider.chat(request, target.key, signal)) {
+            if (ev.type === "text") {
+              if (cell.firstTokenMs === undefined) cell.firstTokenMs = now() - started;
+              cell.output += ev.text;
+              opts.onCell?.({ ...cell });
+            } else if (ev.type === "tool_call") {
+              if (cell.firstTokenMs === undefined) cell.firstTokenMs = now() - started;
+              turnCalls.push(ev.call);
+            } else if (ev.type === "usage") {
+              usage.inputTokens += ev.usage.inputTokens;
+              usage.outputTokens += ev.usage.outputTokens;
+              sawUsage = true;
+            } else if (ev.type === "done") {
+              stop = ev.stop;
+            }
           }
+          break;
+        } catch (err) {
+          // Retrying after part of an answer arrived would mix two answers, so only a clean failure is retried.
+          const clean = cell.output === "" && turnCalls.length === 0;
+          if (attempt < MAX_ATTEMPTS && clean && retryable(err) && !signal.aborted) {
+            const asked = err instanceof ProviderError ? err.retryAfterMs : undefined;
+            await sleep(asked ?? Math.min(8000, 1000 * 2 ** (attempt - 1)), signal);
+            continue;
+          }
+          cell.output = cell.output || before;
+          throw err;
         }
-        cell.totalMs = now() - started;
-        cell.cost = costOf(cell.usage, target.price);
-        cell.cutOff = stop === "length" || undefined;
-        if (stop === "refusal") {
-          cell.score = { pass: false, detail: "The model declined to answer" };
-        } else {
-          const score = scoreText(cell.output, c.check);
-          // A cut-off answer is kept as a fail, but with its real cause, so it is not mistaken for a wrong answer.
-          cell.score = !score.pass && cell.cutOff ? { pass: false, detail: "Cut off at the token limit before a passing answer" } : score;
-        }
-        cell.status = "done";
-        break;
-      } catch (err) {
-        // Retrying after part of an answer arrived would mix two answers, so only a clean failure is retried.
-        const clean = cell.output === "" && cell.toolCalls.length === 0;
-        if (attempt < MAX_ATTEMPTS && clean && retryable(err) && !signal.aborted) {
-          const asked = err instanceof ProviderError ? err.retryAfterMs : undefined;
-          await sleep(asked ?? Math.min(8000, 1000 * 2 ** (attempt - 1)), signal);
-          continue;
-        }
-        throw err;
       }
+
+      cell.toolCalls.push(...turnCalls);
+      if (stop === "length") cell.cutOff = true;
+      const more = c.kind === "agent" && turnCalls.length > 0 && stop !== "refusal" && stop !== "length";
+      if (!more) break;
+      if (step === maxSteps) {
+        ranOutOfSteps = true;
+        break;
+      }
+      // Hand the model its own calls and the mocked results, then let it continue.
+      messages.push({ role: "assistant", content: cell.output, toolCalls: turnCalls });
+      for (const call of turnCalls) {
+        messages.push({ role: "tool", content: mockResult(c, call.name, call.args), toolCallId: call.id });
+      }
+      opts.onCell?.({ ...cell });
     }
+    cell.totalMs = now() - began;
+    if (sawUsage) cell.usage = usage;
+    cell.cost = costOf(cell.usage, target.price);
+    cell.score = scoreCase(suite, c, cell, stop, ranOutOfSteps);
+    cell.status = "done";
   } catch (err) {
-    cell.totalMs = now() - started;
+    cell.totalMs = now() - began;
     if (isAbort(err) || signal.aborted) {
       cell.status = "stopped";
     } else {

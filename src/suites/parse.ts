@@ -1,4 +1,5 @@
-import type { Case, Check, Suite } from "./types";
+import type { ToolDef } from "@/core/types";
+import type { CallExpectation, Case, Check, Suite, ToolMock } from "./types";
 
 export class SuiteError extends Error {}
 
@@ -30,6 +31,48 @@ function asCheck(raw: unknown, where: string): Check {
   return c as unknown as Check;
 }
 
+function asTools(raw: unknown): ToolDef[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new SuiteError('"tools" must be a non-empty list.');
+  return raw.map((rt, i) => {
+    const t = (rt ?? {}) as Record<string, unknown>;
+    if (typeof t.name !== "string" || !t.name) throw new SuiteError(`Tool ${i + 1}: "name" is missing.`);
+    if (!t.parameters || typeof t.parameters !== "object") throw new SuiteError(`Tool "${t.name}": "parameters" must be a JSON Schema object.`);
+    return { name: t.name, description: typeof t.description === "string" ? t.description : "", parameters: t.parameters as Record<string, unknown> };
+  });
+}
+
+function asExpectation(raw: unknown, where: string, tools: ToolDef[]): CallExpectation & { final?: Check } {
+  if (!raw || typeof raw !== "object") throw new SuiteError(`${where}: "expect" is missing.`);
+  const e = raw as Record<string, unknown>;
+  if (!Array.isArray(e.calls)) throw new SuiteError(`${where}: "expect.calls" must be a list. Use an empty list when no tool should be called.`);
+  const calls = e.calls.map((rc) => {
+    const c = (rc ?? {}) as Record<string, unknown>;
+    if (typeof c.name !== "string") throw new SuiteError(`${where}: each expected call needs a "name".`);
+    if (!tools.some((t) => t.name === c.name)) throw new SuiteError(`${where}: expects a call to "${c.name}", which is not in "tools".`);
+    if (c.args !== undefined && (c.args === null || typeof c.args !== "object" || Array.isArray(c.args))) {
+      throw new SuiteError(`${where}: "args" for ${c.name} must be an object.`);
+    }
+    return { name: c.name, args: c.args as Record<string, unknown> | undefined };
+  });
+  if (e.order !== undefined && e.order !== "any" && e.order !== "strict") throw new SuiteError(`${where}: "order" must be any or strict.`);
+  return {
+    calls,
+    order: e.order as "any" | "strict" | undefined,
+    allowExtra: e.allowExtra === true ? true : undefined,
+    final: e.final === undefined ? undefined : asCheck(e.final, `${where} (final)`),
+  };
+}
+
+function asMocks(raw: unknown, where: string, tools: ToolDef[]): ToolMock[] {
+  if (!Array.isArray(raw)) throw new SuiteError(`${where}: an agent case needs a "mocks" list of tool results.`);
+  return raw.map((rm) => {
+    const m = (rm ?? {}) as Record<string, unknown>;
+    if (typeof m.name !== "string" || !tools.some((t) => t.name === m.name)) throw new SuiteError(`${where}: a mock names a tool that is not in "tools".`);
+    if (typeof m.result !== "string") throw new SuiteError(`${where}: the mock for ${m.name} needs a text "result".`);
+    return { name: m.name, args: m.args as Record<string, unknown> | undefined, result: m.result };
+  });
+}
+
 /** Read a test set from JSON text. Throws SuiteError with a message that names the broken case. */
 export function parseSuiteJson(text: string): Suite {
   let raw: unknown;
@@ -41,6 +84,9 @@ export function parseSuiteJson(text: string): Suite {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError("The test set must be a JSON object.");
   const o = raw as Record<string, unknown>;
   if (!Array.isArray(o.cases) || o.cases.length === 0) throw new SuiteError('The test set needs a non-empty "cases" list.');
+  const usesTools = o.cases.some((c) => c && typeof c === "object" && ((c as { kind?: string }).kind === "tool" || (c as { kind?: string }).kind === "agent"));
+  if (usesTools && o.tools === undefined) throw new SuiteError('A test set with tool or agent cases needs a "tools" list.');
+  const tools = o.tools === undefined ? undefined : asTools(o.tools);
   const seen = new Set<string>();
   const cases: Case[] = o.cases.map((rc, i) => {
     const where = `Case ${i + 1}`;
@@ -50,14 +96,16 @@ export function parseSuiteJson(text: string): Suite {
     const id = typeof c.id === "string" && c.id ? c.id : `case-${i + 1}`;
     if (seen.has(id)) throw new SuiteError(`${where}: the id "${id}" is used twice.`);
     seen.add(id);
-    return {
-      kind: "text",
-      id,
-      input: c.input,
-      check: asCheck(c.check, where),
-      sample: typeof c.sample === "string" ? c.sample : "",
-      note: typeof c.note === "string" ? c.note : undefined,
-    };
+    const common = { id, input: c.input, sample: typeof c.sample === "string" ? c.sample : "", note: typeof c.note === "string" ? c.note : undefined };
+    const kind = c.kind ?? "text";
+    if (kind === "text") return { kind: "text", ...common, check: asCheck(c.check, where) };
+    if (kind === "tool") return { kind: "tool", ...common, expect: asExpectation(c.expect, where, tools ?? []) };
+    if (kind === "agent") {
+      const mocks = asMocks(c.mocks, where, tools ?? []);
+      const maxSteps = typeof c.maxSteps === "number" && c.maxSteps >= 1 ? Math.min(20, Math.floor(c.maxSteps)) : undefined;
+      return { kind: "agent", ...common, mocks, expect: asExpectation(c.expect, where, tools ?? []), maxSteps };
+    }
+    throw new SuiteError(`${where}: "kind" must be text, tool or agent.`);
   });
   return {
     id: typeof o.id === "string" && o.id ? o.id : "custom",
@@ -65,6 +113,7 @@ export function parseSuiteJson(text: string): Suite {
     description: typeof o.description === "string" ? o.description : "",
     language: typeof o.language === "string" ? o.language : undefined,
     system: typeof o.system === "string" ? o.system : undefined,
+    tools,
     cases,
   };
 }

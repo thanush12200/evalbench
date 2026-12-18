@@ -33,13 +33,41 @@ and whether the gap is real.
 Check types: `exact`, `contains`, `any_of`, `regex`, `json`. CSV with `input` and `expected`
 columns also works.
 
+### Tool and agent cases
+
+A test set can define tools and check how a model uses them. A `tool` case checks one
+turn. An `agent` case runs several turns: each call the model makes is answered from
+`mocks`, and the case passes when the calls and the final answer are both right.
+
+```json
+{
+  "tools": [
+    { "name": "get_order", "description": "Look up an order.",
+      "parameters": { "type": "object", "properties": { "order_id": { "type": "string" } }, "required": ["order_id"] } }
+  ],
+  "cases": [
+    { "kind": "tool", "input": "Where is order A-1042?",
+      "expect": { "calls": [{ "name": "get_order", "args": { "order_id": "A-1042" } }] } },
+    { "kind": "tool", "input": "Hello!", "expect": { "calls": [] } },
+    { "kind": "agent", "input": "Has order D-9 shipped?",
+      "mocks": [{ "name": "get_order", "args": { "order_id": "D-9" }, "result": "{\"status\":\"shipped\"}" }],
+      "expect": { "calls": [{ "name": "get_order" }], "final": { "type": "contains", "value": "shipped" } } }
+  ]
+}
+```
+
+Expected arguments are partial: only the fields you give are checked. Every call is also
+checked against the tool's own schema. `"order": "strict"` requires the calls in the order
+given, `"allowExtra": true` permits calls beyond the expected ones, and an empty `calls`
+list means the right answer is to call no tool.
+
 ## Layout
 
 | Folder | What it holds |
 |---|---|
 | `src/providers` | One interface over each model provider, plus the demo models |
 | `src/suites` | The test-set format, the built-in sets and the parsers |
-| `src/scorers` | The checks that decide pass or fail |
+| `src/scorers` | The checks that decide pass or fail, for answers and for tool calls |
 | `src/stats` | Wilson intervals and the exact McNemar test |
 | `src/runner` | Runs cases across models and summarises the result |
 | `src/ui` | The page |
@@ -48,9 +76,10 @@ columns also works.
 
 Working: text cases, the side-by-side grid, scores with intervals and a correction for
 comparing many models, cost and speed, retries on rate limits, a check before spending,
-run history in the browser, retry of failed cases, export.
+run history in the browser, retry of failed cases, export. Tool-call and several-step agent
+cases with mocked tool results.
 
-Planned: recorded real runs on the front page, tool-call and agent evals, a judge model
+Planned: recorded real runs on the front page, a judge model
 with a human-anchored audit, Kannada, Hindi and code-mixed test sets, models that run in
 the browser.
 

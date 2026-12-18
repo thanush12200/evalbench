@@ -93,9 +93,9 @@ describe("runSuite", () => {
       targets: [target(scripted({ "Say yes": "yes" }))],
       now: () => (t += 10),
     });
-    // The clock ticks at start (10), first text (20) and end (30).
+    // The clock is read when the case begins (10), when the call starts (20), at the first text (30) and at the end (40).
     expect(result.t.one.firstTokenMs).toBe(10);
-    expect(result.t.one.totalMs).toBe(20);
+    expect(result.t.one.totalMs).toBe(30);
   });
 
   it("never runs more cases at once than the limit for one model", async () => {
