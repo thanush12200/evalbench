@@ -106,6 +106,10 @@ function scoreCase(suite: Suite, c: Case, cell: Cell, stop: string, ranOutOfStep
     score = scoreText(cell.output, c.check);
   } else if (c.kind === "tool") {
     score = scoreCalls(cell.toolCalls, c.expect, tools);
+    if (score.pass && c.expect.final) {
+      const final = scoreText(cell.output, c.expect.final);
+      score = final.pass ? { pass: true, detail: `${score.detail}, and the answer passes` } : { pass: false, detail: `${score.detail}, but the answer was not right: ${final.detail}` };
+    }
   } else if (ranOutOfSteps) {
     return { pass: false, detail: `Did not finish within ${c.maxSteps ?? DEFAULT_MAX_STEPS} turns` };
   } else {

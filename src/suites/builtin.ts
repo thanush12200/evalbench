@@ -107,8 +107,8 @@ export const toolUse: Suite = {
       sample: "",
       note: "The model has to turn the currency names into codes.",
     },
-    { kind: "tool", id: "no-tool-greeting", input: "Hi! What can you help me with?", expect: { calls: [] }, sample: "I can check orders, cancel them, look up the weather, convert currency and message your contacts." },
-    { kind: "tool", id: "no-tool-arithmetic", input: "What is 12 times 12?", expect: { calls: [] }, sample: "144", note: "No tool can do this, and none is needed." },
+    { kind: "tool", id: "no-tool-greeting", input: "Hi! What can you help me with?", expect: { calls: [], final: { type: "regex", pattern: "order|weather|currency|message|cancel" } }, sample: "I can check orders, cancel them, look up the weather, convert currency and message your contacts." },
+    { kind: "tool", id: "no-tool-arithmetic", input: "What is 12 times 12?", expect: { calls: [], final: { type: "contains", value: "144" } }, sample: "144", note: "No tool can do this, and none is needed." },
     {
       kind: "tool",
       id: "pick-lookup-not-cancel",

@@ -138,6 +138,19 @@ describe("runner with tools", () => {
     expect(result.t.one.toolCalls).toHaveLength(1);
   });
 
+  it("checks the answer too when a tool case asks for it, so a useless reply to a no-tool question fails", async () => {
+    const noTool: Suite = {
+      ...suite,
+      cases: [{ kind: "tool", id: "sum", input: "What is 12 times 12?", expect: { calls: [], final: { type: "contains", value: "144" } }, sample: "144" }],
+    };
+    const shrug = await runSuite({ suite: noTool, targets: [target(scripted([{ text: "I am not sure." }]))] });
+    expect(shrug.t.sum.score).toEqual({ pass: false, detail: 'Answered without a tool, as expected, but the answer was not right: Does not contain "144"' });
+    const right = await runSuite({ suite: noTool, targets: [target(scripted([{ text: "It is 144." }]))] });
+    expect(right.t.sum.score).toEqual({ pass: true, detail: "Answered without a tool, as expected, and the answer passes" });
+    const called = await runSuite({ suite: noTool, targets: [target(scripted([{ calls: [call("get_weather", { city: "x" })] }]))] });
+    expect(called.t.sum.score?.detail).toBe("Called get_weather when no tool was needed");
+  });
+
   it("walks an agent task: feeds each mocked result back and scores the path and the final answer", async () => {
     const seen: Msg[][] = [];
     const p = scripted(

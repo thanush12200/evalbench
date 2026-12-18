@@ -26,6 +26,10 @@ export function describeCall(call: ExpectedCall): string {
 export function describeExpectation(c: Case): string {
   if (c.kind === "text") return describeCheck(c.check);
   const calls = c.expect.calls.length ? c.expect.calls.map(describeCall).join(c.expect.order === "strict" ? ", then " : " and ") : "no tool call";
-  if (c.kind === "agent" && c.expect.final) return `${calls}, then an answer that ${describeCheck(c.expect.final)}`;
+  if (c.expect.final) {
+    const check = describeCheck(c.expect.final);
+    const phrase = c.expect.final.type === "exact" ? `is "${check}"` : check;
+    return c.expect.calls.length ? `${calls}, then an answer that ${phrase}` : `no tool call, and an answer that ${phrase}`;
+  }
   return calls;
 }

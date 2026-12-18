@@ -59,7 +59,8 @@ turn. An `agent` case runs several turns: each call the model makes is answered 
 Expected arguments are partial: only the fields you give are checked. Every call is also
 checked against the tool's own schema. `"order": "strict"` requires the calls in the order
 given, `"allowExtra": true` permits calls beyond the expected ones, and an empty `calls`
-list means the right answer is to call no tool.
+list means the right answer is to call no tool. Add `"final"` to `expect` on any tool or
+agent case to check the text of the answer as well, so a useless reply does not pass.
 
 ## Layout
 
